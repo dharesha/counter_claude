@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Cycle Counter</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@300;400;600&family=Space+Mono:wght@400;700&display=swap');
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    :root {
+      --bg: #0d0d0f; --surface: #16161a; --border: #2a2a32;
+      --accent: #c8a96e; --text: #e8e4dc; --muted: #6b6878;
+      --danger: #e07070; --success: #7ec89a;
+    }
+    html, body {
+      height: 100%; background: var(--bg); color: var(--text);
+      font-family: 'Space Grotesk', sans-serif; overflow: hidden; touch-action: manipulation;
+    }
+    .screen {
+      display: none; flex-direction: column; align-items: center;
+      justify-content: center; height: 100vh; padding: 2rem; gap: 1.8rem;
+    }
+    .screen.active { display: flex; }
+
+    /* SETUP */
+    #setup h1 { font-family:'Space Mono',monospace; font-size:1.1rem; letter-spacing:.2em; color:var(--accent); text-transform:uppercase; }
+    #setup p { font-size:.9rem; color:var(--muted); text-align:center; line-height:1.6; max-width:280px; }
+    .goal-input-wrap { display:flex; flex-direction:column; align-items:center; gap:.5rem; }
+    .goal-input-wrap label { font-size:.75rem; letter-spacing:.15em; color:var(--muted); text-transform:uppercase; }
+    .goal-input-wrap input {
+      width:160px; text-align:center; background:var(--surface); border:1px solid var(--border);
+      border-radius:12px; color:var(--text); font-family:'Space Mono',monospace;
+      font-size:2.5rem; padding:.5rem; outline:none; -webkit-appearance:none;
+    }
+    .goal-input-wrap input:focus { border-color:var(--accent); }
+
+    /* CALIBRATE */
+    #calibrate h2 { font-family:'Space Mono',monospace; font-size:1rem; letter-spacing:.15em; color:var(--accent); text-transform:uppercase; }
+    #calibrate p { font-size:.9rem; color:var(--muted); text-align:center; line-height:1.6; max-width:280px; }
+    .cal-circle {
+      width:120px; height:120px; border-radius:50%;
+      border:3px solid var(--border); background:var(--surface);
+      display:flex; flex-direction:column; align-items:center; justify-content:center; gap:4px;
+    }
+    .cal-circle.active { border-color:var(--accent); }
+    .cal-jump-count { font-family:'Space Mono',monospace; font-size:2.5rem; color:var(--accent); line-height:1; }
+    .cal-circle-label { font-size:.65rem; letter-spacing:.12em; color:var(--muted); text-transform:uppercase; }
+    #cal-status { font-size:.85rem; color:var(--muted); text-align:center; min-height:1.2em; }
+    .accel-bar-wrap { width:260px; }
+    .accel-label { font-size:.7rem; letter-spacing:.12em; color:var(--muted); text-transform:uppercase; margin-bottom:.4rem; }
+    .accel-meter { width:100%; height:8px; background:var(--border); border-radius:99px; overflow:hidden; }
+    .accel-bar { height:100%; width:0%; background:var(--accent); border-radius:99px; transition:width .05s linear; }
+
+    /* COUNTER */
+    #counter { gap:0; }
+    .jump-dots { display:flex; gap:12px; margin-bottom:1.5rem; }
+    .dot { width:14px; height:14px; border-radius:50%; background:var(--border); transition:background .15s; }
+    .dot.active { background:var(--accent); }
+    .cycle-display { display:flex; flex-direction:column; align-items:center; gap:.25rem; margin-bottom:2.5rem; }
+    .cycle-num { font-family:'Space Mono',monospace; font-size:6rem; font-weight:700; line-height:1; color:var(--text); }
+    .cycle-num.pulse { animation:numPulse .3s ease-out; }
+    @keyframes numPulse {
+      0%   { transform:scale(1.0); color:var(--accent); }
+      50%  { transform:scale(1.12); }
+      100% { transform:scale(1.0); color:var(--text); }
+    }
+    .cycle-label { font-size:.7rem; letter-spacing:.2em; color:var(--muted); text-transform:uppercase; }
+    .goal-line { font-size:.85rem; color:var(--muted); margin-bottom:1.5rem; }
+    .goal-line span { color:var(--accent); }
+    .listening-badge {
+      display:flex; align-items:center; gap:8px; font-size:.75rem; letter-spacing:.1em;
+      color:var(--muted); text-transform:uppercase; padding-top:.5rem;
+    }
+    .listen-dot { width:8px; height:8px; border-radius:50%; background:var(--success); animation:blink 1.5s ease-in-out infinite; }
+    @keyframes blink { 0%,100%{opacity:1;} 50%{opacity:.2;} }
+    .force-row { display:flex; flex-direction:column; align-items:center; gap:.3rem; margin-top:.6rem; }
+    .force-label { font-size:.7rem; letter-spacing:.12em; color:var(--muted); text-transform:uppercase; }
+    .force-score { font-family:'Space Mono',monospace; font-size:1.2rem; color:var(--accent); }
+
+    /* flash */
+    .flash { position:fixed; inset:0; background:var(--accent); opacity:0; pointer-events:none; z-index:100; transition:opacity .05s; }
+    .flash.show { opacity:.1; }
+
+    /* DONE */
+    #done h2 { font-family:'Space Mono',monospace; font-size:1.1rem; letter-spacing:.2em; color:var(--accent); text-transform:uppercase; }
+    .done-num { font-family:'Space Mono',monospace; font-size:5rem; font-weight:700; color:var(--accent); }
+    #done p { font-size:.9rem; color:var(--muted); }
+
+    /* BUTTONS */
+    .btn {
+      padding:.85rem 2.5rem; border:none; border-radius:99px;
+      font-family:'Space Grotesk',sans-serif; font-size:.95rem; font-weight:600;
+      cursor:pointer; letter-spacing:.05em; transition:transform .1s,opacity .1s;
+    }
+    .btn:active { transform:scale(.96); opacity:.85; }
+    .btn-primary { background:var(--accent); color:#0d0d0f; }
+    .btn-ghost { background:transparent; color:var(--muted); border:1px solid var(--border); }
+    .btn-danger { background:var(--danger); color:#0d0d0f; }
+    .btn:disabled { opacity:.35; pointer-events:none; }
+  </style>
+</head>
+<body>
+<div class="flash" id="flash"></div>
+
+<!-- SETUP -->
+<div class="screen active" id="setup">
+  <h1>🕉 Cycle Counter</h1>
+  <p>Each cycle = 2 jumps.<br/>Detected via motion sensor.</p>
+  <div class="goal-input-wrap">
+    <label>Goal</label>
+    <input type="number" id="goalInput" value="108" min="1" max="9999" inputmode="numeric" />
+  </div>
+  <button class="btn btn-primary" onclick="goCalibrate()">Calibrate &amp; Start</button>
+  <button class="btn btn-ghost" id="skipCalBtn" onclick="skipCalibrate()" style="display:none">Use Previous Calibration</button>
+</div>
+
+<!-- CALIBRATE -->
+<div class="screen" id="calibrate">
+  <h2>Calibration</h2>
+  <p>Place phone on floor or table.<br/>Do <strong style="color:var(--text)">5 jumps</strong> — the app will learn your impact force.</p>
+  <div class="cal-circle" id="calCircle">
+    <div class="cal-jump-count" id="calCount">0</div>
+    <div class="cal-circle-label">jumps</div>
+  </div>
+  <div class="accel-bar-wrap">
+    <div class="accel-label">impact force</div>
+    <div class="accel-meter"><div class="accel-bar" id="accelBar"></div></div>
+  </div>
+  <div id="cal-status">Waiting for first jump…</div>
+  <button class="btn btn-ghost" onclick="goSetup()">Back</button>
+</div>
+
+<!-- COUNTER -->
+<div class="screen" id="counter">
+  <div class="jump-dots">
+    <div class="dot" id="d0"></div>
+    <div class="dot" id="d1"></div>
+  </div>
+  <div class="cycle-display">
+    <div class="cycle-num" id="cycleNum">0</div>
+    <div class="cycle-label">cycles</div>
+  </div>
+  <div class="goal-line">Goal: <span id="goalDisplay">108</span></div>
+  <div class="listening-badge"><div class="listen-dot"></div>sensing</div>
+  <div class="force-row">
+    <div class="force-label">impact</div>
+    <div class="force-score" id="forceScore">0</div>
+  </div>
+  <div style="margin-top:1.2rem;display:flex;gap:1rem;">
+    <button class="btn btn-ghost" onclick="resetCounter()">Reset</button>
+    <button class="btn btn-danger" onclick="stopSession()">Stop</button>
+  </div>
+</div>
+
+<!-- DONE -->
+<div class="screen" id="done">
+  <h2>Practice Complete</h2>
+  <div class="done-num" id="doneNum">108</div>
+  <p>cycles completed</p>
+  <button class="btn btn-primary" style="margin-top:1rem" onclick="goSetup()">Start Again</button>
+</div>
+
+<script>
+const ANNOUNCE_AT = new Set([3,7,12,21,24,33,48,64,84,96,108]);
+const CAL_JUMPS = 5;
+const COOLDOWN_MS = 500;
+const STORAGE_KEY = 'jumpThresholdV1';
+
+let goal = 108;
+let cycles = 0;
+let jumpCount = 0;
+let lastTrigger = 0;
+let threshold = 0;
+let listening = false;
+let calPeaks = [];
+let calDetected = 0;
+let inImpact = false;
+let prevAccel = { x:0, y:0, z:0 };
+let sensorHandler = null;
+
+// ── Helpers ──
+function showScreen(id) {
+  document.querySelectorAll('.screen').forEach(s => s.classList.remove('active'));
+  document.getElementById(id).classList.add('active');
+}
+function speak(text) {
+  if (!window.speechSynthesis) return;
+  window.speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(String(text));
+  u.rate = 0.95; window.speechSynthesis.speak(u);
+}
+function flashScreen() {
+  const f = document.getElementById('flash');
+  f.classList.add('show');
+  setTimeout(() => f.classList.remove('show'), 100);
+}
+
+// ── Persist threshold ──
+function saveThreshold(t) {
+  try { localStorage.setItem(STORAGE_KEY, String(t)); } catch(e) {}
+}
+function loadThreshold() {
+  try { const v = localStorage.getItem(STORAGE_KEY); return v ? parseFloat(v) : null; } catch(e) { return null; }
+}
+
+// ── On load ──
+window.addEventListener('load', () => {
+  const saved = loadThreshold();
+  if (saved) {
+    threshold = saved;
+    document.getElementById('skipCalBtn').style.display = 'block';
+  }
+});
+
+// ── Motion permission (iOS 13+) ──
+async function requestMotionPermission() {
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    const result = await DeviceMotionEvent.requestPermission();
+    return result === 'granted';
+  }
+  return true; // Android grants automatically
+}
+
+function stopSensor() {
+  if (sensorHandler) {
+    window.removeEventListener('devicemotion', sensorHandler);
+    sensorHandler = null;
+  }
+  listening = false;
+}
+
+// ── Setup ──
+function goSetup() {
+  stopSensor();
+  cycles = 0; jumpCount = 0;
+  showScreen('setup');
+}
+
+// ── Calibration ──
+async function goCalibrate() {
+  goal = parseInt(document.getElementById('goalInput').value) || 108;
+  const granted = await requestMotionPermission();
+  if (!granted) {
+    alert('Motion sensor access denied. Please allow motion access and try again.');
+    return;
+  }
+  calPeaks = []; calDetected = 0; inImpact = false;
+  document.getElementById('calCount').textContent = '0';
+  document.getElementById('cal-status').textContent = 'Waiting for first jump…';
+  document.getElementById('calCircle').classList.remove('active');
+  showScreen('calibrate');
+  startCalibrationSensor();
+}
+
+function startCalibrationSensor() {
+  stopSensor();
+  sensorHandler = (e) => {
+    const acc = e.accelerationIncludingGravity;
+    if (!acc) return;
+
+    // Compute delta magnitude — sudden change = impact
+    const dx = (acc.x || 0) - prevAccel.x;
+    const dy = (acc.y || 0) - prevAccel.y;
+    const dz = (acc.z || 0) - prevAccel.z;
+    const delta = Math.sqrt(dx*dx + dy*dy + dz*dz);
+
+    prevAccel = { x: acc.x||0, y: acc.y||0, z: acc.z||0 };
+
+    // Update bar
+    const pct = Math.min(delta / 30 * 100, 100);
+    document.getElementById('accelBar').style.width = pct + '%';
+
+    const now = Date.now();
+    if (delta > 8 && !inImpact && (now - lastTrigger) > COOLDOWN_MS) {
+      inImpact = true;
+      lastTrigger = now;
+      calPeaks.push(delta);
+      calDetected++;
+      document.getElementById('calCount').textContent = calDetected;
+      document.getElementById('calCircle').classList.add('active');
+      document.getElementById('cal-status').textContent =
+        calDetected < CAL_JUMPS ? `${calDetected} of ${CAL_JUMPS} — keep jumping!` : 'Calibrated!';
+
+      if (calDetected >= CAL_JUMPS) {
+        stopSensor();
+        // threshold = 60% of average peak delta
+        const avg = calPeaks.reduce((a,b)=>a+b,0) / calPeaks.length;
+        threshold = avg * 0.6;
+        saveThreshold(threshold);
+        document.getElementById('skipCalBtn').style.display = 'block';
+        setTimeout(startCounting, 700);
+        return;
+      }
+    }
+    if (delta < 3) inImpact = false;
+  };
+  window.addEventListener('devicemotion', sensorHandler);
+  listening = true;
+}
+
+function skipCalibrate() {
+  goal = parseInt(document.getElementById('goalInput').value) || 108;
+  startCounting();
+}
+
+// ── Counting ──
+function startCounting() {
+  stopSensor();
+  cycles = 0; jumpCount = 0;
+  inImpact = false;
+  document.getElementById('goalDisplay').textContent = goal;
+  document.getElementById('cycleNum').textContent = '0';
+  updateDots(0);
+  showScreen('counter');
+
+  sensorHandler = (e) => {
+    const acc = e.accelerationIncludingGravity;
+    if (!acc) return;
+
+    const dx = (acc.x||0) - prevAccel.x;
+    const dy = (acc.y||0) - prevAccel.y;
+    const dz = (acc.z||0) - prevAccel.z;
+    const delta = Math.sqrt(dx*dx + dy*dy + dz*dz);
+    prevAccel = { x: acc.x||0, y: acc.y||0, z: acc.z||0 };
+
+    document.getElementById('forceScore').textContent = delta.toFixed(1);
+
+    const now = Date.now();
+    if (delta > threshold && !inImpact && (now - lastTrigger) > COOLDOWN_MS) {
+      inImpact = true;
+      lastTrigger = now;
+      onJump();
+    }
+    if (delta < threshold * 0.3) inImpact = false;
+  };
+  window.addEventListener('devicemotion', sensorHandler);
+  listening = true;
+}
+
+function onJump() {
+  jumpCount++;
+  updateDots(jumpCount);
+  flashScreen();
+  if (jumpCount >= 2) {
+    jumpCount = 0; updateDots(0); cycles++;
+    updateCycleDisplay();
+    if (ANNOUNCE_AT.has(cycles)) speak(cycles);
+    if (cycles >= goal) setTimeout(finishSession, 600);
+  }
+}
+
+function updateDots(n) {
+  document.getElementById('d0').classList.toggle('active', n >= 1);
+  document.getElementById('d1').classList.toggle('active', n >= 2);
+}
+function updateCycleDisplay() {
+  const el = document.getElementById('cycleNum');
+  el.textContent = cycles;
+  el.classList.remove('pulse');
+  void el.offsetWidth;
+  el.classList.add('pulse');
+}
+function finishSession() {
+  stopSensor();
+  document.getElementById('doneNum').textContent = cycles;
+  speak(cycles);
+  showScreen('done');
+}
+function resetCounter() {
+  cycles = 0; jumpCount = 0; updateDots(0);
+  document.getElementById('cycleNum').textContent = '0';
+}
+function stopSession() { stopSensor(); goSetup(); }
+
+// Keep screen on
+if ('wakeLock' in navigator) {
+  navigator.wakeLock.request('screen').catch(()=>{});
+  document.addEventListener('visibilitychange', ()=>{
+    if (document.visibilityState==='visible') navigator.wakeLock.request('screen').catch(()=>{});
+  });
+}
+</script>
+</body>
+</html>
